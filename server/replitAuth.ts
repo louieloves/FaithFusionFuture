@@ -113,10 +113,30 @@ export async function setupAuth(app: Express) {
   app.get("/api/callback", (req, res, next) => {
     const hostname = req.hostname || req.get('host')?.split(':')[0];
     console.log("Callback for hostname:", hostname);
+    console.log("Callback query params:", req.query);
     
-    passport.authenticate(`replitauth:${hostname}`, {
-      successReturnToOrRedirect: "/",
-      failureRedirect: "/api/login",
+    passport.authenticate(`replitauth:${hostname}`, (err: any, user: any, info: any) => {
+      console.log("Auth callback result:", { err, user: !!user, info });
+      
+      if (err) {
+        console.error("Authentication error:", err);
+        return res.redirect("/api/login");
+      }
+      
+      if (!user) {
+        console.log("No user returned from auth");
+        return res.redirect("/api/login");
+      }
+      
+      req.logIn(user, (loginErr) => {
+        if (loginErr) {
+          console.error("Login error:", loginErr);
+          return res.redirect("/api/login");
+        }
+        
+        console.log("User successfully logged in");
+        return res.redirect("/");
+      });
     })(req, res, next);
   });
 
