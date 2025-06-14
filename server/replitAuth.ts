@@ -102,7 +102,7 @@ export async function setupAuth(app: Express) {
   app.get("/api/login", (req, res, next) => {
     const hostname = req.hostname || req.get('host')?.split(':')[0];
     console.log("Login attempt for hostname:", hostname);
-    console.log("Available strategies:", passport._strategies ? Object.keys(passport._strategies) : "none");
+    console.log("Available strategies:", (passport as any)._strategies ? Object.keys((passport as any)._strategies) : "none");
     
     passport.authenticate(`replitauth:${hostname}`, {
       prompt: "login consent",

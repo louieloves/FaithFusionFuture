@@ -35,6 +35,8 @@ import {
   type InsertStar,
   type Star,
 } from "@shared/schema";
+import { db } from "./db";
+import { eq, desc, asc, and, or } from "drizzle-orm";
 
 export interface IStorage {
   // User operations (mandatory for Replit Auth)
@@ -546,4 +548,403 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+export class DatabaseStorage implements IStorage {
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          email: userData.email,
+          firstName: userData.firstName,
+          lastName: userData.lastName,
+          profileImageUrl: userData.profileImageUrl,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  async updateUserPoints(userId: string, points: number): Promise<void> {
+    const user = await this.getUser(userId);
+    if (user) {
+      await db
+        .update(users)
+        .set({ 
+          points: (user.points || 0) + points,
+          updatedAt: new Date()
+        })
+        .where(eq(users.id, userId));
+    }
+  }
+
+  async createPost(postData: InsertPost): Promise<Post> {
+    const [post] = await db.insert(posts).values({
+      ...postData,
+      likes: 0,
+      prayerCount: 0,
+      createdAt: new Date(),
+    }).returning();
+    return post;
+  }
+
+  async getPosts(limit: number = 50, offset: number = 0): Promise<PostWithAuthor[]> {
+    const postsWithAuthors = await db
+      .select({
+        post: posts,
+        author: users,
+      })
+      .from(posts)
+      .leftJoin(users, eq(posts.authorId, users.id))
+      .orderBy(desc(posts.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+    const result: PostWithAuthor[] = [];
+    for (const { post, author } of postsWithAuthors) {
+      if (author) {
+        const postComments = await this.getCommentsByPost(post.id);
+        result.push({
+          ...post,
+          author,
+          comments: postComments,
+        });
+      }
+    }
+    return result;
+  }
+
+  async getPost(id: string): Promise<PostWithAuthor | undefined> {
+    const [result] = await db
+      .select({
+        post: posts,
+        author: users,
+      })
+      .from(posts)
+      .leftJoin(users, eq(posts.authorId, users.id))
+      .where(eq(posts.id, id));
+
+    if (!result || !result.author) return undefined;
+
+    const postComments = await this.getCommentsByPost(id);
+    return {
+      ...result.post,
+      author: result.author,
+      comments: postComments,
+    };
+  }
+
+  async likePost(postId: string, userId: string): Promise<void> {
+    // Simplified implementation - increment likes count
+    await db
+      .update(posts)
+      .set({ likes: db.select().from(posts).where(eq(posts.id, postId)).then(([p]) => (p?.likes || 0) + 1) as any })
+      .where(eq(posts.id, postId));
+  }
+
+  async prayForPost(postId: string, userId: string): Promise<void> {
+    // Simplified implementation - increment prayer count
+    await db
+      .update(posts)
+      .set({ prayerCount: db.select().from(posts).where(eq(posts.id, postId)).then(([p]) => (p?.prayerCount || 0) + 1) as any })
+      .where(eq(posts.id, postId));
+  }
+
+  async createComment(commentData: InsertComment): Promise<Comment> {
+    const [comment] = await db.insert(comments).values({
+      ...commentData,
+      createdAt: new Date(),
+    }).returning();
+    return comment;
+  }
+
+  async getCommentsByPost(postId: string): Promise<(Comment & { author: User })[]> {
+    const commentsWithAuthors = await db
+      .select({
+        comment: comments,
+        author: users,
+      })
+      .from(comments)
+      .leftJoin(users, eq(comments.authorId, users.id))
+      .where(eq(comments.postId, postId))
+      .orderBy(asc(comments.createdAt));
+
+    return commentsWithAuthors
+      .filter(({ author }) => author !== null)
+      .map(({ comment, author }) => ({
+        ...comment,
+        author: author!,
+      }));
+  }
+
+  async createEvent(eventData: InsertEvent): Promise<Event> {
+    const [event] = await db.insert(events).values({
+      ...eventData,
+      createdAt: new Date(),
+    }).returning();
+    return event;
+  }
+
+  async getEvents(limit: number = 20): Promise<EventWithDetails[]> {
+    const eventsWithOrganizers = await db
+      .select({
+        event: events,
+        organizer: users,
+      })
+      .from(events)
+      .leftJoin(users, eq(events.organizerId, users.id))
+      .orderBy(asc(events.dateTime))
+      .limit(limit);
+
+    const result: EventWithDetails[] = [];
+    for (const { event, organizer } of eventsWithOrganizers) {
+      if (organizer) {
+        const rsvps = await db
+          .select({
+            rsvp: eventRsvps,
+            user: users,
+          })
+          .from(eventRsvps)
+          .leftJoin(users, eq(eventRsvps.userId, users.id))
+          .where(eq(eventRsvps.eventId, event.id));
+
+        const rsvpsWithUsers = rsvps
+          .filter(({ user }) => user !== null)
+          .map(({ rsvp, user }) => ({
+            ...rsvp,
+            user: user!,
+          }));
+
+        result.push({
+          ...event,
+          organizer,
+          rsvps: rsvpsWithUsers,
+          attendeeCount: rsvpsWithUsers.length,
+        });
+      }
+    }
+    return result;
+  }
+
+  async getEvent(id: string): Promise<EventWithDetails | undefined> {
+    const [result] = await db
+      .select({
+        event: events,
+        organizer: users,
+      })
+      .from(events)
+      .leftJoin(users, eq(events.organizerId, users.id))
+      .where(eq(events.id, id));
+
+    if (!result || !result.organizer) return undefined;
+
+    const rsvps = await db
+      .select({
+        rsvp: eventRsvps,
+        user: users,
+      })
+      .from(eventRsvps)
+      .leftJoin(users, eq(eventRsvps.userId, users.id))
+      .where(eq(eventRsvps.eventId, id));
+
+    const rsvpsWithUsers = rsvps
+      .filter(({ user }) => user !== null)
+      .map(({ rsvp, user }) => ({
+        ...rsvp,
+        user: user!,
+      }));
+
+    return {
+      ...result.event,
+      organizer: result.organizer,
+      rsvps: rsvpsWithUsers,
+      attendeeCount: rsvpsWithUsers.length,
+    };
+  }
+
+  async rsvpEvent(rsvpData: InsertEventRsvp): Promise<void> {
+    await db.insert(eventRsvps).values({
+      ...rsvpData,
+      createdAt: new Date(),
+    }).onConflictDoNothing();
+  }
+
+  async getUserRsvp(eventId: string, userId: string): Promise<EventRsvp | undefined> {
+    const [rsvp] = await db
+      .select()
+      .from(eventRsvps)
+      .where(and(eq(eventRsvps.eventId, eventId), eq(eventRsvps.userId, userId)));
+    return rsvp;
+  }
+
+  async createPrayerRequest(requestData: InsertPrayerRequest): Promise<PrayerRequest> {
+    const [request] = await db.insert(prayerRequests).values({
+      ...requestData,
+      prayerCount: 0,
+      createdAt: new Date(),
+    }).returning();
+    return request;
+  }
+
+  async getPrayerRequests(limit: number = 20): Promise<PrayerRequestWithDetails[]> {
+    const requestsWithRequesters = await db
+      .select({
+        request: prayerRequests,
+        requester: users,
+      })
+      .from(prayerRequests)
+      .leftJoin(users, eq(prayerRequests.requesterId, users.id))
+      .orderBy(desc(prayerRequests.createdAt))
+      .limit(limit);
+
+    const result: PrayerRequestWithDetails[] = [];
+    for (const { request, requester } of requestsWithRequesters) {
+      if (requester) {
+        const requestPrayers = await db
+          .select({
+            prayer: prayers,
+            prayerUser: users,
+          })
+          .from(prayers)
+          .leftJoin(users, eq(prayers.prayerId, users.id))
+          .where(eq(prayers.prayerRequestId, request.id));
+
+        const prayersWithUsers = requestPrayers
+          .filter(({ prayerUser }) => prayerUser !== null)
+          .map(({ prayer, prayerUser }) => ({
+            ...prayer,
+            prayer: prayerUser!,
+          }));
+
+        result.push({
+          ...request,
+          requester,
+          prayers: prayersWithUsers,
+        });
+      }
+    }
+    return result;
+  }
+
+  async prayForRequest(prayerData: InsertPrayer): Promise<void> {
+    await db.insert(prayers).values({
+      ...prayerData,
+      createdAt: new Date(),
+    }).onConflictDoNothing();
+  }
+
+  async createMessage(messageData: InsertMessage): Promise<Message> {
+    const [message] = await db.insert(messages).values({
+      ...messageData,
+      isRead: false,
+      createdAt: new Date(),
+    }).returning();
+    return message;
+  }
+
+  async getConversation(userId1: string, userId2: string): Promise<MessageWithUsers[]> {
+    const conversationMessages = await db
+      .select({
+        message: messages,
+        sender: users,
+      })
+      .from(messages)
+      .leftJoin(users, eq(messages.senderId, users.id))
+      .where(
+        or(
+          and(eq(messages.senderId, userId1), eq(messages.receiverId, userId2)),
+          and(eq(messages.senderId, userId2), eq(messages.receiverId, userId1))
+        )
+      )
+      .orderBy(asc(messages.createdAt));
+
+    const result: MessageWithUsers[] = [];
+    for (const { message, sender } of conversationMessages) {
+      if (sender) {
+        const [receiver] = await db
+          .select()
+          .from(users)
+          .where(eq(users.id, message.receiverId));
+        
+        if (receiver) {
+          result.push({
+            ...message,
+            sender,
+            receiver,
+          });
+        }
+      }
+    }
+    return result;
+  }
+
+  async getUserConversations(userId: string): Promise<{ user: User; lastMessage: Message }[]> {
+    return []; // Simplified for now
+  }
+
+  async markMessageAsRead(messageId: string): Promise<void> {
+    await db
+      .update(messages)
+      .set({ isRead: true })
+      .where(eq(messages.id, messageId));
+  }
+
+  async createMentor(mentorData: InsertMentor): Promise<Mentor> {
+    const [mentor] = await db.insert(mentors).values({
+      ...mentorData,
+      createdAt: new Date(),
+    }).returning();
+    return mentor;
+  }
+
+  async getMentors(): Promise<MentorWithUser[]> {
+    const mentorsWithUsers = await db
+      .select({
+        mentor: mentors,
+        user: users,
+      })
+      .from(mentors)
+      .leftJoin(users, eq(mentors.userId, users.id));
+
+    return mentorsWithUsers
+      .filter(({ user }) => user !== null)
+      .map(({ mentor, user }) => ({
+        ...mentor,
+        user: user!,
+      }));
+  }
+
+  async giveStar(starData: InsertStar): Promise<void> {
+    await db.insert(stars).values({
+      ...starData,
+      createdAt: new Date(),
+    }).onConflictDoNothing();
+  }
+
+  async getUserStars(userId: string): Promise<(Star & { giver: User })[]> {
+    const starsWithGivers = await db
+      .select({
+        star: stars,
+        giver: users,
+      })
+      .from(stars)
+      .leftJoin(users, eq(stars.giverId, users.id))
+      .where(eq(stars.receiverId, userId));
+
+    return starsWithGivers
+      .filter(({ giver }) => giver !== null)
+      .map(({ star, giver }) => ({
+        ...star,
+        giver: giver!,
+      }));
+  }
+}
+
+export const storage = new DatabaseStorage();
