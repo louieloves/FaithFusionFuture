@@ -88,7 +88,7 @@ export async function setupAuth(app: Express) {
       {
         name: `replitauth:${domain}`,
         config,
-        scope: "openid email profile offline_access",
+        scope: "openid email profile",
         callbackURL: `https://${domain.trim()}/api/callback`,
       },
       verify,
@@ -105,8 +105,7 @@ export async function setupAuth(app: Express) {
     console.log("Available strategies:", (passport as any)._strategies ? Object.keys((passport as any)._strategies) : "none");
     
     passport.authenticate(`replitauth:${hostname}`, {
-      prompt: "login consent",
-      scope: ["openid", "email", "profile", "offline_access"],
+      scope: ["openid", "email", "profile"],
     })(req, res, next);
   });
 
