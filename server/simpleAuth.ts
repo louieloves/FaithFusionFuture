@@ -13,11 +13,11 @@ export function getSession() {
   return session({
     secret: process.env.SESSION_SECRET || "fallback-secret-for-development",
     store: sessionStore,
-    resave: false,
-    saveUninitialized: false,
+    resave: true,
+    saveUninitialized: true,
     cookie: {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: false, // Set to false for development
       maxAge: sessionTtl,
     },
   });
@@ -50,8 +50,15 @@ export async function setupSimpleAuth(app: Express) {
         profileImageUrl: testUser.profileImageUrl,
       };
 
-      console.log("Test user session created:", testUser.id);
-      res.redirect("/");
+      // Force session save before redirect
+      req.session.save((err) => {
+        if (err) {
+          console.error("Session save error:", err);
+          return res.status(500).json({ error: "Session error" });
+        }
+        console.log("Test user session created and saved:", testUser.id);
+        res.redirect("/");
+      });
     } catch (error) {
       console.error("Login error:", error);
       res.status(500).json({ error: "Login failed" });
@@ -68,6 +75,13 @@ export async function setupSimpleAuth(app: Express) {
 
 export const isAuthenticated: RequestHandler = (req, res, next) => {
   const user = (req.session as any)?.user;
+  
+  console.log("Session check:", {
+    sessionId: req.sessionID,
+    hasSession: !!req.session,
+    hasUser: !!user,
+    user: user ? { id: user.id, email: user.email } : null
+  });
   
   if (!user) {
     return res.status(401).json({ message: "Unauthorized" });
