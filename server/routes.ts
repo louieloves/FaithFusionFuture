@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import passport from 'passport';
 import { storage } from './storage';
@@ -16,8 +16,21 @@ import { z } from 'zod';
 
 const router = Router();
 
+// User type for request
+interface AuthenticatedUser {
+  id: string;
+  email: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+}
+
+interface AuthenticatedRequest extends Request {
+  user?: AuthenticatedUser;
+}
+
 // Authentication middleware
-function requireAuth(req: any, res: any, next: any) {
+function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
   if (req.isAuthenticated()) {
     return next();
   }
@@ -25,7 +38,7 @@ function requireAuth(req: any, res: any, next: any) {
 }
 
 // Auth routes
-router.post('/api/auth/register', async (req, res) => {
+router.post('/api/auth/register', async (req: Request, res: Response): Promise<void> => {
   try {
     const userData = insertUserSchema.parse(req.body);
     
@@ -53,20 +66,28 @@ router.post('/api/auth/register', async (req, res) => {
   }
 });
 
-router.post('/api/auth/login', passport.authenticate('local'), (req, res) => {
-  const { passwordHash, ...userWithoutPassword } = req.user as any;
-  res.json(userWithoutPassword);
+router.post('/api/auth/login', passport.authenticate('local'), (req: AuthenticatedRequest, res: Response): void => {
+  if (req.user) {
+    const { passwordHash, ...userWithoutPassword } = req.user as any;
+    res.json(userWithoutPassword);
+  } else {
+    res.status(401).json({ error: 'Authentication failed' });
+  }
 });
 
-router.post('/api/auth/logout', (req, res) => {
+router.post('/api/auth/logout', (req: Request, res: Response): void => {
   req.logout(() => {
     res.json({ message: 'Logged out successfully' });
   });
 });
 
-router.get('/api/auth/me', requireAuth, (req, res) => {
-  const { passwordHash, ...userWithoutPassword } = req.user as any;
-  res.json(userWithoutPassword);
+router.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res: Response): void => {
+  if (req.user) {
+    const { passwordHash, ...userWithoutPassword } = req.user as any;
+    res.json(userWithoutPassword);
+  } else {
+    res.status(401).json({ error: 'User not found' });
+  }
 });
 
 // User routes
