@@ -20,13 +20,13 @@ async function createServer() {
     root: path.join(__dirname, '../client')
   });
 
-  // Use Vite's connect instance as middleware
-  app.use(vite.middlewares);
-
-  // Simple API health check
+  // API routes first
   app.get('/api/health', (req, res) => {
     res.json({ status: 'OK', message: 'Faith Fusion Youth App is running!' });
   });
+
+  // Use Vite's connect instance as middleware (this handles React app)
+  app.use(vite.middlewares);
 
   const port = process.env.PORT || 3000;
   
