@@ -12,6 +12,7 @@ localPort = 24678
 externalPort = 80
 
 [workflows]
+runButton = "Start Faith Fusion App"
 
 [[workflows.workflow]]
 name = "Start Faith Fusion App"
