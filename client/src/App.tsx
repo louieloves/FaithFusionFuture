@@ -1,6 +1,9 @@
 import React from 'react';
+import { Router, Route, Link } from 'wouter';
+import SignIn from './pages/SignIn';
+import Register from './pages/Register';
 
-function App() {
+function Home() {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-md mx-auto bg-white min-h-screen">
@@ -18,12 +21,16 @@ function App() {
             </p>
             
             <div className="space-y-3">
-              <button className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-blue-700 transition-colors">
-                Sign In
-              </button>
-              <button className="w-full border border-blue-600 text-blue-600 py-3 px-4 rounded-lg font-medium hover:bg-blue-50 transition-colors">
-                Create Account
-              </button>
+              <Link href="/signin">
+                <button className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-medium hover:bg-blue-700 transition-colors">
+                  Sign In
+                </button>
+              </Link>
+              <Link href="/register">
+                <button className="w-full border border-blue-600 text-blue-600 py-3 px-4 rounded-lg font-medium hover:bg-blue-50 transition-colors">
+                  Create Account
+                </button>
+              </Link>
             </div>
           </div>
           
@@ -47,6 +54,16 @@ function App() {
         </main>
       </div>
     </div>
+  );
+}
+
+function App() {
+  return (
+    <Router>
+      <Route path="/" component={Home} />
+      <Route path="/signin" component={SignIn} />
+      <Route path="/register" component={Register} />
+    </Router>
   );
 }
 
