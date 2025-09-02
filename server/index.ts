@@ -28,7 +28,37 @@ async function createServer() {
   // Use Vite's connect instance as middleware (this handles React app)
   app.use(vite.middlewares);
 
-  const port = process.env.PORT || 3000;
+  // Fallback handler for SPA routing
+  app.use('*', async (req, res, next) => {
+    const url = req.originalUrl;
+    
+    try {
+      // Always serve index.html for non-API routes
+      const template = await vite.transformIndexHtml(url, 
+        `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Faith Fusion Youth App</title>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>`
+      );
+      
+      res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
+    } catch (e) {
+      const error = e as Error;
+      vite.ssrFixStacktrace(error);
+      next(error);
+    }
+  });
+
+  const port = parseInt(process.env.PORT || '3000', 10);
   
   app.listen(port, '0.0.0.0', () => {
     console.log(`🚀 Faith Fusion Youth App running on http://localhost:${port}`);
