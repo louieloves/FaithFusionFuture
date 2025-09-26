@@ -5,10 +5,40 @@ export default function SignIn() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // TODO: Implement sign-in logic
-    console.log('Sign in attempt:', { email, password });
+    
+    try {
+      console.log('Sign in attempt:', { email, password });
+      
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: email,
+          password: password
+        }),
+      });
+      
+      if (response.ok) {
+        const result = await response.json();
+        console.log('Login successful:', result);
+        alert('Welcome back! You are now signed in.');
+        // TODO: Redirect to dashboard/home page
+        // Reset form
+        setEmail('');
+        setPassword('');
+      } else {
+        const error = await response.json();
+        console.error('Login failed:', error);
+        alert(error.error || 'Login failed. Please check your credentials and try again.');
+      }
+    } catch (error) {
+      console.error('Network error:', error);
+      alert('Network error. Please check your connection and try again.');
+    }
   };
 
   return (

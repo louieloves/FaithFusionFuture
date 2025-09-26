@@ -17,14 +17,60 @@ export default function Register() {
     });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (formData.password !== formData.confirmPassword) {
       alert('Passwords do not match');
       return;
     }
-    // TODO: Implement registration logic
-    console.log('Registration attempt:', formData);
+    
+    try {
+      console.log('Registration attempt:', formData);
+      
+      // Create registration data in the format expected by the backend
+      const registrationData = {
+        email: formData.email,
+        username: formData.email, // Use email as username for now
+        passwordHash: formData.password, // Backend will hash it
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        bio: null,
+        avatar: null,
+        teamType: null,
+        points: 0,
+        badges: [],
+        isVerified: false
+      };
+      
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(registrationData),
+      });
+      
+      if (response.ok) {
+        const result = await response.json();
+        console.log('Registration successful:', result);
+        alert('Account created successfully! Please sign in.');
+        // Reset form
+        setFormData({
+          firstName: '',
+          lastName: '',
+          email: '',
+          password: '',
+          confirmPassword: ''
+        });
+      } else {
+        const error = await response.json();
+        console.error('Registration failed:', error);
+        alert(error.error || 'Registration failed. Please try again.');
+      }
+    } catch (error) {
+      console.error('Network error:', error);
+      alert('Network error. Please check your connection and try again.');
+    }
   };
 
   return (
