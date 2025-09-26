@@ -11,41 +11,45 @@ import {
   insertMessageSchema,
   insertPostLikeSchema,
   insertPostPrayerSchema,
+  SelectUser,
 } from '../shared/schema';
-import { z } from 'zod';
 
 const router = Router();
 
-// User type for request
-interface AuthenticatedUser {
-  id: string;
-  email: string;
-  username: string;
-  firstName: string;
-  lastName: string;
-}
-
-interface AuthenticatedRequest extends Request {
-  user?: AuthenticatedUser;
-}
-
-// Authentication middleware
-function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  if (req.isAuthenticated()) {
-    return next();
+// Extend Express Request interface to include authenticated user
+declare global {
+  namespace Express {
+    interface User extends SelectUser {}
   }
-  res.status(401).json({ error: 'Authentication required' });
 }
+
+// Authentication wrapper with type safety
+type AuthedRequest = Request & { user: Express.User };
+
+const authed = (handler: (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void): any => 
+  (req: Request, res: Response, next: NextFunction) => {
+    if (!req.isAuthenticated() || !req.user) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    Promise.resolve(handler(req as AuthedRequest, res, next)).catch(next);
+  };
+
+const asyncHandler = (fn: (req: Request, res: Response, next: NextFunction) => Promise<void> | void): any => 
+  (req: Request, res: Response, next: NextFunction) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
 
 // Auth routes
-router.post('/api/auth/register', async (req: Request, res: Response): Promise<void> => {
+router.post('/api/auth/register', asyncHandler(async (req: Request, res: Response) => {
   try {
     const userData = insertUserSchema.parse(req.body);
     
     // Check if user already exists
     const existingUser = await storage.getUserByEmail(userData.email);
     if (existingUser) {
-      return res.status(400).json({ error: 'User already exists' });
+      res.status(400).json({ error: 'User already exists' });
+      return;
     }
 
     // Hash password
@@ -64,50 +68,48 @@ router.post('/api/auth/register', async (req: Request, res: Response): Promise<v
     console.error('Registration error:', error);
     res.status(400).json({ error: 'Registration failed' });
   }
-});
+}));
 
-router.post('/api/auth/login', passport.authenticate('local'), (req: AuthenticatedRequest, res: Response): void => {
+router.post('/api/auth/login', passport.authenticate('local'), (req: Request, res: Response) => {
   if (req.user) {
-    const { passwordHash, ...userWithoutPassword } = req.user as any;
+    const { passwordHash, ...userWithoutPassword } = req.user;
     res.json(userWithoutPassword);
   } else {
     res.status(401).json({ error: 'Authentication failed' });
   }
 });
 
-router.post('/api/auth/logout', (req: Request, res: Response): void => {
+router.post('/api/auth/logout', (req: Request, res: Response) => {
   req.logout(() => {
     res.json({ message: 'Logged out successfully' });
   });
 });
 
-router.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res: Response): void => {
-  if (req.user) {
-    const { passwordHash, ...userWithoutPassword } = req.user as any;
-    res.json(userWithoutPassword);
-  } else {
-    res.status(401).json({ error: 'User not found' });
-  }
-});
+router.get('/api/auth/me', authed(async (req: AuthedRequest, res: Response) => {
+  const { passwordHash, ...userWithoutPassword } = req.user;
+  res.json(userWithoutPassword);
+}));
 
 // User routes
-router.get('/api/users/:id', requireAuth, async (req, res) => {
+router.get('/api/users/:id', authed(async (req: AuthedRequest, res: Response) => {
   try {
     const user = await storage.getUserById(req.params.id);
     if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+      res.status(404).json({ error: 'User not found' });
+      return;
     }
     const { passwordHash, ...userWithoutPassword } = user;
     res.json(userWithoutPassword);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch user' });
   }
-});
+}));
 
-router.patch('/api/users/:id', requireAuth, async (req, res) => {
+router.patch('/api/users/:id', authed(async (req: AuthedRequest, res: Response) => {
   try {
     if (req.user.id !== req.params.id) {
-      return res.status(403).json({ error: 'Unauthorized' });
+      res.status(403).json({ error: 'Unauthorized' });
+      return;
     }
     
     const updateData = insertUserSchema.partial().parse(req.body);
@@ -117,7 +119,7 @@ router.patch('/api/users/:id', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to update user' });
   }
-});
+}));
 
 // Post routes
 router.get('/api/posts', requireAuth, async (req, res) => {
