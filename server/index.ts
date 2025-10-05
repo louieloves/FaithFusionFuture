@@ -1,3 +1,6 @@
+// DEV MODE: Set this to 'false' when you're ready to enable authentication
+process.env.SKIP_AUTH = 'true';
+
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';

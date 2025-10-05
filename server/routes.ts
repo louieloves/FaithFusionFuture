@@ -28,6 +28,31 @@ type AuthedRequest = Request & { user: Express.User };
 
 const authed = (handler: (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void): any => 
   (req: Request, res: Response, next: NextFunction) => {
+    // DEV MODE: Skip authentication if SKIP_AUTH is set
+    if (process.env.SKIP_AUTH === 'true') {
+      // Create a mock dev user
+      const mockUser: Express.User = {
+        id: 'dev-user-id',
+        email: 'dev@faithfusion.app',
+        username: 'devuser',
+        passwordHash: 'not-used',
+        firstName: 'Dev',
+        lastName: 'User',
+        bio: null,
+        avatar: null,
+        teamType: null,
+        points: 0,
+        badges: [],
+        isVerified: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      req.user = mockUser;
+      Promise.resolve(handler(req as AuthedRequest, res, next)).catch(next);
+      return;
+    }
+    
+    // Normal authentication check
     if (!req.isAuthenticated() || !req.user) {
       res.status(401).json({ error: 'Authentication required' });
       return;
