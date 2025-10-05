@@ -122,7 +122,7 @@ router.patch('/api/users/:id', authed(async (req: AuthedRequest, res: Response) 
 }));
 
 // Post routes
-router.get('/api/posts', requireAuth, async (req, res) => {
+router.get('/api/posts', authed(async (req, res) => {
   try {
     const limit = parseInt(req.query.limit as string) || 50;
     const offset = parseInt(req.query.offset as string) || 0;
@@ -139,9 +139,9 @@ router.get('/api/posts', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch posts' });
   }
-});
+}));
 
-router.get('/api/posts/:id', requireAuth, async (req, res) => {
+router.get('/api/posts/:id', authed(async (req, res) => {
   try {
     const post = await storage.getPostById(req.params.id);
     if (!post) {
@@ -151,9 +151,9 @@ router.get('/api/posts/:id', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch post' });
   }
-});
+}));
 
-router.post('/api/posts', requireAuth, async (req, res) => {
+router.post('/api/posts', authed(async (req, res) => {
   try {
     const postData = insertPostSchema.parse({
       ...req.body,
@@ -165,9 +165,9 @@ router.post('/api/posts', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to create post' });
   }
-});
+}));
 
-router.patch('/api/posts/:id', requireAuth, async (req, res) => {
+router.patch('/api/posts/:id', authed(async (req, res) => {
   try {
     const post = await storage.getPostById(req.params.id);
     if (!post) {
@@ -184,9 +184,9 @@ router.patch('/api/posts/:id', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to update post' });
   }
-});
+}));
 
-router.delete('/api/posts/:id', requireAuth, async (req, res) => {
+router.delete('/api/posts/:id', authed(async (req, res) => {
   try {
     const post = await storage.getPostById(req.params.id);
     if (!post) {
@@ -202,19 +202,19 @@ router.delete('/api/posts/:id', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete post' });
   }
-});
+}));
 
 // Comment routes
-router.get('/api/posts/:id/comments', requireAuth, async (req, res) => {
+router.get('/api/posts/:id/comments', authed(async (req, res) => {
   try {
     const comments = await storage.getCommentsByPost(req.params.id);
     res.json(comments);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch comments' });
   }
-});
+}));
 
-router.post('/api/posts/:id/comments', requireAuth, async (req, res) => {
+router.post('/api/posts/:id/comments', authed(async (req, res) => {
   try {
     const commentData = insertCommentSchema.parse({
       ...req.body,
@@ -227,10 +227,10 @@ router.post('/api/posts/:id/comments', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to create comment' });
   }
-});
+}));
 
 // Event routes
-router.get('/api/events', requireAuth, async (req, res) => {
+router.get('/api/events', authed(async (req, res) => {
   try {
     const limit = parseInt(req.query.limit as string) || 50;
     const offset = parseInt(req.query.offset as string) || 0;
@@ -239,9 +239,9 @@ router.get('/api/events', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch events' });
   }
-});
+}));
 
-router.get('/api/events/:id', requireAuth, async (req, res) => {
+router.get('/api/events/:id', authed(async (req, res) => {
   try {
     const event = await storage.getEventById(req.params.id);
     if (!event) {
@@ -251,9 +251,9 @@ router.get('/api/events/:id', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch event' });
   }
-});
+}));
 
-router.post('/api/events', requireAuth, async (req, res) => {
+router.post('/api/events', authed(async (req, res) => {
   try {
     const eventData = insertEventSchema.parse({
       ...req.body,
@@ -265,9 +265,9 @@ router.post('/api/events', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to create event' });
   }
-});
+}));
 
-router.patch('/api/events/:id', requireAuth, async (req, res) => {
+router.patch('/api/events/:id', authed(async (req, res) => {
   try {
     const event = await storage.getEventById(req.params.id);
     if (!event) {
@@ -284,19 +284,19 @@ router.patch('/api/events/:id', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to update event' });
   }
-});
+}));
 
 // Event RSVP routes
-router.get('/api/events/:id/rsvps', requireAuth, async (req, res) => {
+router.get('/api/events/:id/rsvps', authed(async (req, res) => {
   try {
     const rsvps = await storage.getEventRsvps(req.params.id);
     res.json(rsvps);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch RSVPs' });
   }
-});
+}));
 
-router.post('/api/events/:id/rsvps', requireAuth, async (req, res) => {
+router.post('/api/events/:id/rsvps', authed(async (req, res) => {
   try {
     const rsvpData = insertEventRsvpSchema.parse({
       ...req.body,
@@ -316,10 +316,10 @@ router.post('/api/events/:id/rsvps', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to create RSVP' });
   }
-});
+}));
 
 // Post like routes
-router.post('/api/posts/:id/like', requireAuth, async (req, res) => {
+router.post('/api/posts/:id/like', authed(async (req, res) => {
   try {
     const likeData = insertPostLikeSchema.parse({
       postId: req.params.id,
@@ -331,19 +331,19 @@ router.post('/api/posts/:id/like', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to like post' });
   }
-});
+}));
 
-router.delete('/api/posts/:id/like', requireAuth, async (req, res) => {
+router.delete('/api/posts/:id/like', authed(async (req, res) => {
   try {
     await storage.deletePostLike(req.params.id, req.user.id);
     res.json({ message: 'Like removed successfully' });
   } catch (error) {
     res.status(500).json({ error: 'Failed to remove like' });
   }
-});
+}));
 
 // Post prayer routes
-router.post('/api/posts/:id/pray', requireAuth, async (req, res) => {
+router.post('/api/posts/:id/pray', authed(async (req, res) => {
   try {
     const prayerData = insertPostPrayerSchema.parse({
       postId: req.params.id,
@@ -355,28 +355,28 @@ router.post('/api/posts/:id/pray', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to add prayer' });
   }
-});
+}));
 
-router.delete('/api/posts/:id/pray', requireAuth, async (req, res) => {
+router.delete('/api/posts/:id/pray', authed(async (req, res) => {
   try {
     await storage.deletePostPrayer(req.params.id, req.user.id);
     res.json({ message: 'Prayer removed successfully' });
   } catch (error) {
     res.status(500).json({ error: 'Failed to remove prayer' });
   }
-});
+}));
 
 // Message routes
-router.get('/api/messages', requireAuth, async (req, res) => {
+router.get('/api/messages', authed(async (req, res) => {
   try {
     const messages = await storage.getUserMessages(req.user.id);
     res.json(messages);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch messages' });
   }
-});
+}));
 
-router.post('/api/messages', requireAuth, async (req, res) => {
+router.post('/api/messages', authed(async (req, res) => {
   try {
     const messageData = insertMessageSchema.parse({
       ...req.body,
@@ -388,6 +388,6 @@ router.post('/api/messages', requireAuth, async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to send message' });
   }
-});
+}));
 
 export default router;
