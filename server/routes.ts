@@ -1,4 +1,4 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import passport from 'passport';
 import { storage } from './storage';
@@ -11,70 +11,28 @@ import {
   insertMessageSchema,
   insertPostLikeSchema,
   insertPostPrayerSchema,
-  SelectUser,
 } from '../shared/schema';
+import { z } from 'zod';
 
 const router = Router();
 
-// Extend Express Request interface to include authenticated user
-declare global {
-  namespace Express {
-    interface User extends SelectUser {}
+// Authentication middleware
+function requireAuth(req: any, res: any, next: any) {
+  if (req.isAuthenticated()) {
+    return next();
   }
+  res.status(401).json({ error: 'Authentication required' });
 }
 
-// Authentication wrapper with type safety
-type AuthedRequest = Request & { user: Express.User };
-
-const authed = (handler: (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void): any => 
-  (req: Request, res: Response, next: NextFunction) => {
-    // DEV MODE: Skip authentication if SKIP_AUTH is set
-    if (process.env.SKIP_AUTH === 'true') {
-      // Create a mock dev user
-      const mockUser: Express.User = {
-        id: 'dev-user-id',
-        email: 'dev@faithfusion.app',
-        username: 'devuser',
-        passwordHash: 'not-used',
-        firstName: 'Dev',
-        lastName: 'User',
-        bio: null,
-        avatar: null,
-        teamType: null,
-        points: 0,
-        badges: [],
-        isVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-      req.user = mockUser;
-      Promise.resolve(handler(req as AuthedRequest, res, next)).catch(next);
-      return;
-    }
-    
-    // Normal authentication check
-    if (!req.isAuthenticated() || !req.user) {
-      res.status(401).json({ error: 'Authentication required' });
-      return;
-    }
-    Promise.resolve(handler(req as AuthedRequest, res, next)).catch(next);
-  };
-
-const asyncHandler = (fn: (req: Request, res: Response, next: NextFunction) => Promise<void> | void): any => 
-  (req: Request, res: Response, next: NextFunction) => {
-    Promise.resolve(fn(req, res, next)).catch(next);
-  };
-
 // Auth routes
-router.post('/api/auth/register', asyncHandler(async (req: Request, res: Response) => {
+router.post('/api/auth/register', async (req, res) => {
   try {
     const userData = insertUserSchema.parse(req.body);
     
     // Check if user already exists
     const existingUser = await storage.getUserByEmail(userData.email);
     if (existingUser) {
-      res.status(400).json({ error: 'User already exists' });
-      return;
+      return res.status(400).json({ error: 'User already exists' });
     }
 
     // Hash password
@@ -93,48 +51,42 @@ router.post('/api/auth/register', asyncHandler(async (req: Request, res: Respons
     console.error('Registration error:', error);
     res.status(400).json({ error: 'Registration failed' });
   }
-}));
-
-router.post('/api/auth/login', passport.authenticate('local'), (req: Request, res: Response) => {
-  if (req.user) {
-    const { passwordHash, ...userWithoutPassword } = req.user;
-    res.json(userWithoutPassword);
-  } else {
-    res.status(401).json({ error: 'Authentication failed' });
-  }
 });
 
-router.post('/api/auth/logout', (req: Request, res: Response) => {
+router.post('/api/auth/login', passport.authenticate('local'), (req, res) => {
+  const { passwordHash, ...userWithoutPassword } = req.user as any;
+  res.json(userWithoutPassword);
+});
+
+router.post('/api/auth/logout', (req, res) => {
   req.logout(() => {
     res.json({ message: 'Logged out successfully' });
   });
 });
 
-router.get('/api/auth/me', authed(async (req: AuthedRequest, res: Response) => {
-  const { passwordHash, ...userWithoutPassword } = req.user;
+router.get('/api/auth/me', requireAuth, (req, res) => {
+  const { passwordHash, ...userWithoutPassword } = req.user as any;
   res.json(userWithoutPassword);
-}));
+});
 
 // User routes
-router.get('/api/users/:id', authed(async (req: AuthedRequest, res: Response) => {
+router.get('/api/users/:id', requireAuth, async (req, res) => {
   try {
     const user = await storage.getUserById(req.params.id);
     if (!user) {
-      res.status(404).json({ error: 'User not found' });
-      return;
+      return res.status(404).json({ error: 'User not found' });
     }
     const { passwordHash, ...userWithoutPassword } = user;
     res.json(userWithoutPassword);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch user' });
   }
-}));
+});
 
-router.patch('/api/users/:id', authed(async (req: AuthedRequest, res: Response) => {
+router.patch('/api/users/:id', requireAuth, async (req, res) => {
   try {
     if (req.user.id !== req.params.id) {
-      res.status(403).json({ error: 'Unauthorized' });
-      return;
+      return res.status(403).json({ error: 'Unauthorized' });
     }
     
     const updateData = insertUserSchema.partial().parse(req.body);
@@ -144,10 +96,10 @@ router.patch('/api/users/:id', authed(async (req: AuthedRequest, res: Response) 
   } catch (error) {
     res.status(400).json({ error: 'Failed to update user' });
   }
-}));
+});
 
 // Post routes
-router.get('/api/posts', authed(async (req, res) => {
+router.get('/api/posts', requireAuth, async (req, res) => {
   try {
     const limit = parseInt(req.query.limit as string) || 50;
     const offset = parseInt(req.query.offset as string) || 0;
@@ -164,9 +116,9 @@ router.get('/api/posts', authed(async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch posts' });
   }
-}));
+});
 
-router.get('/api/posts/:id', authed(async (req, res) => {
+router.get('/api/posts/:id', requireAuth, async (req, res) => {
   try {
     const post = await storage.getPostById(req.params.id);
     if (!post) {
@@ -176,9 +128,9 @@ router.get('/api/posts/:id', authed(async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch post' });
   }
-}));
+});
 
-router.post('/api/posts', authed(async (req, res) => {
+router.post('/api/posts', requireAuth, async (req, res) => {
   try {
     const postData = insertPostSchema.parse({
       ...req.body,
@@ -190,9 +142,9 @@ router.post('/api/posts', authed(async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to create post' });
   }
-}));
+});
 
-router.patch('/api/posts/:id', authed(async (req, res) => {
+router.patch('/api/posts/:id', requireAuth, async (req, res) => {
   try {
     const post = await storage.getPostById(req.params.id);
     if (!post) {
@@ -209,9 +161,9 @@ router.patch('/api/posts/:id', authed(async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to update post' });
   }
-}));
+});
 
-router.delete('/api/posts/:id', authed(async (req, res) => {
+router.delete('/api/posts/:id', requireAuth, async (req, res) => {
   try {
     const post = await storage.getPostById(req.params.id);
     if (!post) {
@@ -227,19 +179,19 @@ router.delete('/api/posts/:id', authed(async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete post' });
   }
-}));
+});
 
 // Comment routes
-router.get('/api/posts/:id/comments', authed(async (req, res) => {
+router.get('/api/posts/:id/comments', requireAuth, async (req, res) => {
   try {
     const comments = await storage.getCommentsByPost(req.params.id);
     res.json(comments);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch comments' });
   }
-}));
+});
 
-router.post('/api/posts/:id/comments', authed(async (req, res) => {
+router.post('/api/posts/:id/comments', requireAuth, async (req, res) => {
   try {
     const commentData = insertCommentSchema.parse({
       ...req.body,
@@ -252,10 +204,10 @@ router.post('/api/posts/:id/comments', authed(async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to create comment' });
   }
-}));
+});
 
 // Event routes
-router.get('/api/events', authed(async (req, res) => {
+router.get('/api/events', requireAuth, async (req, res) => {
   try {
     const limit = parseInt(req.query.limit as string) || 50;
     const offset = parseInt(req.query.offset as string) || 0;
@@ -264,9 +216,9 @@ router.get('/api/events', authed(async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch events' });
   }
-}));
+});
 
-router.get('/api/events/:id', authed(async (req, res) => {
+router.get('/api/events/:id', requireAuth, async (req, res) => {
   try {
     const event = await storage.getEventById(req.params.id);
     if (!event) {
@@ -276,9 +228,9 @@ router.get('/api/events/:id', authed(async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch event' });
   }
-}));
+});
 
-router.post('/api/events', authed(async (req, res) => {
+router.post('/api/events', requireAuth, async (req, res) => {
   try {
     const eventData = insertEventSchema.parse({
       ...req.body,
@@ -290,9 +242,9 @@ router.post('/api/events', authed(async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to create event' });
   }
-}));
+});
 
-router.patch('/api/events/:id', authed(async (req, res) => {
+router.patch('/api/events/:id', requireAuth, async (req, res) => {
   try {
     const event = await storage.getEventById(req.params.id);
     if (!event) {
@@ -309,19 +261,19 @@ router.patch('/api/events/:id', authed(async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to update event' });
   }
-}));
+});
 
 // Event RSVP routes
-router.get('/api/events/:id/rsvps', authed(async (req, res) => {
+router.get('/api/events/:id/rsvps', requireAuth, async (req, res) => {
   try {
     const rsvps = await storage.getEventRsvps(req.params.id);
     res.json(rsvps);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch RSVPs' });
   }
-}));
+});
 
-router.post('/api/events/:id/rsvps', authed(async (req, res) => {
+router.post('/api/events/:id/rsvps', requireAuth, async (req, res) => {
   try {
     const rsvpData = insertEventRsvpSchema.parse({
       ...req.body,
@@ -341,10 +293,10 @@ router.post('/api/events/:id/rsvps', authed(async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to create RSVP' });
   }
-}));
+});
 
 // Post like routes
-router.post('/api/posts/:id/like', authed(async (req, res) => {
+router.post('/api/posts/:id/like', requireAuth, async (req, res) => {
   try {
     const likeData = insertPostLikeSchema.parse({
       postId: req.params.id,
@@ -356,19 +308,19 @@ router.post('/api/posts/:id/like', authed(async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to like post' });
   }
-}));
+});
 
-router.delete('/api/posts/:id/like', authed(async (req, res) => {
+router.delete('/api/posts/:id/like', requireAuth, async (req, res) => {
   try {
     await storage.deletePostLike(req.params.id, req.user.id);
     res.json({ message: 'Like removed successfully' });
   } catch (error) {
     res.status(500).json({ error: 'Failed to remove like' });
   }
-}));
+});
 
 // Post prayer routes
-router.post('/api/posts/:id/pray', authed(async (req, res) => {
+router.post('/api/posts/:id/pray', requireAuth, async (req, res) => {
   try {
     const prayerData = insertPostPrayerSchema.parse({
       postId: req.params.id,
@@ -380,28 +332,28 @@ router.post('/api/posts/:id/pray', authed(async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to add prayer' });
   }
-}));
+});
 
-router.delete('/api/posts/:id/pray', authed(async (req, res) => {
+router.delete('/api/posts/:id/pray', requireAuth, async (req, res) => {
   try {
     await storage.deletePostPrayer(req.params.id, req.user.id);
     res.json({ message: 'Prayer removed successfully' });
   } catch (error) {
     res.status(500).json({ error: 'Failed to remove prayer' });
   }
-}));
+});
 
 // Message routes
-router.get('/api/messages', authed(async (req, res) => {
+router.get('/api/messages', requireAuth, async (req, res) => {
   try {
     const messages = await storage.getUserMessages(req.user.id);
     res.json(messages);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch messages' });
   }
-}));
+});
 
-router.post('/api/messages', authed(async (req, res) => {
+router.post('/api/messages', requireAuth, async (req, res) => {
   try {
     const messageData = insertMessageSchema.parse({
       ...req.body,
@@ -413,6 +365,6 @@ router.post('/api/messages', authed(async (req, res) => {
   } catch (error) {
     res.status(400).json({ error: 'Failed to send message' });
   }
-}));
+});
 
 export default router;

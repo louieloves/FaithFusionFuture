@@ -2,23 +2,3 @@ modules = ["nodejs-20", "postgresql-16"]
 
 [nix]
 channel = "stable-24_05"
-
-[[ports]]
-localPort = 3000
-externalPort = 3000
-
-[[ports]]
-localPort = 24678
-externalPort = 80
-
-[workflows]
-runButton = "Start Faith Fusion App"
-
-[[workflows.workflow]]
-name = "Start Faith Fusion App"
-mode = "sequential"
-author = 43030301
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npm run dev"
