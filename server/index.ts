@@ -3,14 +3,20 @@ import session from 'express-session';
 import passport from 'passport';
 import { Strategy as LocalStrategy } from 'passport-local';
 import bcrypt from 'bcryptjs';
-import { ViteDevServer } from 'vite';
 import { createServer as createViteServer } from 'vite';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { storage } from './storage';
+import type { SelectUser } from '../shared/schema';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+
+declare global {
+  namespace Express {
+    interface User extends SelectUser {}
+  }
+}
 
 // Passport configuration
 passport.use(new LocalStrategy(
